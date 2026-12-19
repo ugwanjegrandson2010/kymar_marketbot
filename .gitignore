@@ -4,8 +4,8 @@ __pycache__/
 .venv/
 venv/
 
-# local data — caches and databases are not source
-data/
+# local root data caches are not source; marketbot/data is imported source
+/data/
 *.db
 *.db-wal
 *.db-shm

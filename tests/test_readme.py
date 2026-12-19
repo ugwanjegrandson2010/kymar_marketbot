@@ -87,6 +87,89 @@ class TestRegistryCounts(unittest.TestCase):
         self.assertGreaterEqual(len(strategies.STRATEGIES), 25)
 
 
+class TestDocumentedSurface(unittest.TestCase):
+    """Everything the README tells a reader to type must exist.
+
+    The README had drifted into naming a command that crashed, a module that
+    is not importable (`python -m marketbot-tui`), and a config table missing
+    half the settings. Prose is not executable, so these parse it.
+    """
+
+    def setUp(self):
+        self.text = _read()
+
+    @staticmethod
+    def _subcommand_names() -> list[str]:
+        from marketbot.cli import build_parser
+
+        parser = build_parser()
+        for action in parser._actions:
+            choices = getattr(action, "choices", None)
+            if isinstance(choices, dict):
+                return sorted(choices)
+        raise AssertionError("the parser defines no subcommands")
+
+    def test_every_subcommand_is_documented(self):
+        missing = [
+            name for name in self._subcommand_names()
+            if f"`{name}`" not in self.text
+        ]
+        self.assertEqual(
+            missing, [], f"CLI subcommands the README never mentions: {missing}",
+        )
+
+    def test_no_documented_command_is_missing_from_the_cli(self):
+        documented = set(re.findall(r"^\| `([a-z][a-z-]+)` \|", self.text, re.M))
+        self.assertTrue(documented, "README documents no commands")
+        unknown = documented - set(self._subcommand_names())
+        self.assertEqual(
+            unknown, set(), f"README documents commands the CLI lacks: {unknown}",
+        )
+
+    def test_documented_api_routes_exist(self):
+        source = (REPO_ROOT / "marketbot" / "api.py").read_text(encoding="utf-8")
+        defined = set(re.findall(r'@app\.(?:get|post)\("([^"]+)"\)', source))
+        documented = set(re.findall(r"`(/api/[^`]+)`", self.text))
+        self.assertTrue(documented, "README documents no API routes")
+        missing = documented - defined
+        self.assertEqual(
+            missing, set(), f"README documents routes api.py lacks: {missing}",
+        )
+
+    def test_documented_env_vars_are_read_by_the_config(self):
+        """`_env("FEE_RATE")` reads MARKETBOT_FEE_RATE, so match the inner name."""
+        source = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in (REPO_ROOT / "marketbot").rglob("*.py")
+        )
+        named = set(re.findall(r"MARKETBOT_[A-Z_]+", self.text))
+        self.assertTrue(named, "README documents no environment variables")
+        missing = []
+        for var in sorted(named):
+            base = var[len("MARKETBOT_"):]
+            # Exchange credentials are built as f"MARKETBOT_{EXCHANGE}_API_KEY",
+            # so an example like MARKETBOT_BINANCE_API_KEY never appears literally.
+            if re.match(r"^[A-Z]+_(API_KEY|SECRET|SANDBOX)$", base):
+                continue
+            if f'_env("{base}"' in source or var in source:
+                continue
+            missing.append(var)
+        self.assertEqual(
+            missing, [], f"README documents variables nothing reads: {missing}",
+        )
+
+    def test_documented_scripts_exist(self):
+        for name in set(re.findall(r"scripts/([a-z_]+\.py)", self.text)):
+            self.assertTrue(
+                (REPO_ROOT / "scripts" / name).is_file(),
+                f"README references missing scripts/{name}",
+            )
+        for name in ("verify.sh", "marketbot-tui"):
+            self.assertTrue(
+                (REPO_ROOT / name).is_file(), f"README references missing {name}",
+            )
+
+
 class TestTestCountClaim(unittest.TestCase):
     """The README's test count is a floor, not a promise.
 
@@ -98,7 +181,8 @@ class TestTestCountClaim(unittest.TestCase):
 
     def test_claimed_count_is_never_above_the_real_suite(self):
         text = _read()
-        match = re.search(r"#\s*(\d+)\s+tests", text)
+        # The count lives in the Verification table: "| Unit tests | ... | 148 tests |"
+        match = re.search(r"(\d+)\s+tests\b", text)
         self.assertIsNotNone(match, "README no longer states a test count")
         claimed = int(match.group(1))
 
