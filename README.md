@@ -1,5 +1,11 @@
 # MarketBot
 
++------------------------------------------------------------------------+
+|                                                                        |
+|                     K Y M A R _ M A R K E T B O T                      |
+|                                                                        |
++------------------------------------------------------------------------+
+
 An algorithmic trading system: backtest, paper trade, and — only behind an explicit
 opt-in — trade live. Covers crypto (CoinGecko) and stocks/ETFs (Yahoo Finance).
 Standard library only: no pandas, no numpy, no yfinance, no install step.
